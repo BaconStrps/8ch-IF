@@ -191,6 +191,10 @@ classdef FullyDigital < matlab.System
         function connect(obj)
             % Establish connection with the Pi-Radio TCP Server.
             if (isempty(obj.socket))
+                % sometimes RFSoC doesn't work without a ping beforehand
+                [~, ~] = system(strcat("ping ", obj.ip));
+                clear ~;
+                pause(2);
                 obj.socket = tcpclient(obj.ip, 8083, "Timeout", 5);
             end
         end

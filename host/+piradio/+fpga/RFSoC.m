@@ -54,6 +54,7 @@ classdef RFSoC < matlab.System
             end
             
             % Establish TCP connections.
+            
             obj.connect();
             
             obj.sendCmd("TermMode 1");
@@ -96,7 +97,7 @@ classdef RFSoC < matlab.System
             % Create the complex samples for each ADC. The data are being
             % stored sequentially for all ADCs for each I/Q
             for iadc = 1:obj.nadc
-                rxtd(:,iadc) = reshape(data(:,(2*iadc-1):2*obj.nadc:end) + ...
+                rxtd(:,iadc) = reshape(data(:,(2*iadc-1):2*obj.nadc:end) - ...
                     1j*data(:,2*iadc:2*obj.nadc:end), [], 1);
             end
         end
@@ -183,6 +184,9 @@ classdef RFSoC < matlab.System
         function connect(obj)
             % This function establishes communication between a host and
             % an RFSoC device.
+               
+            
+
             if (isempty(obj.sockData))
                 obj.sockData = tcpclient(obj.ip, 8082, "Timeout", 5);
             end
@@ -221,7 +225,7 @@ classdef RFSoC < matlab.System
             % Read response and print in debug mode
             rsp = read(obj.sockCtrl);
             if (obj.isDebug)
-                fprintf(1, "%s", rsp);
+                fprintf(1, "%s: %s", obj.ip, rsp);
             end
         end
     end

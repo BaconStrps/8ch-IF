@@ -195,6 +195,7 @@ classdef FullyDigital < matlab.System
                 [~, ~] = system(strcat("ping ", obj.ip));
                 clear ~;
                 pause(2);
+
                 obj.socket = tcpclient(obj.ip, 8083, "Timeout", 5);
             end
         end

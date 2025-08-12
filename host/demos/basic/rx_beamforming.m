@@ -1,4 +1,4 @@
-% In this demo, we assume that sdr0 and sdr1 open, and is fully
+% In this demo, we assume that sdrRx and sdrTx open, and is fully
 % calibrated. Look at the calibration demo to make sure this is done. In
 % the minimum, the timing and phase offsets need to be calibrated.
 
@@ -13,8 +13,6 @@ ntimes = 100;
 txfd = zeros(nFFT, 1);
 constellation = [1+1j 1-1j -1+1j -1-1j];
 
-sdr0.set_switches('off');
-
 scMin = -400; scMax = 400;
 
 for scIndex = scMin:scMax
@@ -27,12 +25,12 @@ m = max(abs(txtd));
 txtd = txtd / m * 5000;
 
 refTxIndex = 1;
-txtdMod = zeros(nFFT, sdr0.nch);
+txtdMod = zeros(nFFT, sdrTx.nch);
 txtdMod(:, refTxIndex) = txtd;
-sdr1.send(txtdMod);
+sdrTx.send(txtdMod);
 
-rxtd = sdr0.recv(nread, nskip, ntimes);
-rxtd = sdr0.applyCalRxArray(rxtd);
+rxtd = sdrRx.recv(nread, nskip, ntimes, 1);
+rxtd = sdrRx.applyCalRxArray(rxtd);
 
 naoa = 101;
 aoas = linspace(-1, 1, naoa);
@@ -43,7 +41,7 @@ for iaoa = 1:naoa
     aoa = aoas(iaoa);
     for itimes = 1:ntimes
         tdbf = zeros(nFFT, 1);
-        for rxIndex=1:sdr0.nch
+        for rxIndex=1:sdrRx.nch
             td = rxtd(:,itimes,rxIndex);
             tdbf = tdbf + td * exp(1j*rxIndex*pi*sin(aoa)); % Apply BF Vec
         end % rxIndex
@@ -60,12 +58,12 @@ plot(rad2deg(aoas), mag2db(pArray));
 xlabel('Angle of Arrival (Deg)');
 ylabel('Power (dB)');
 grid on; grid minor;
-ylim([-15 0])
+ylim([-25 0])
 
 % Stop transmitting and do a dummy read
-txtd = zeros(nFFT, sdr0.nch);
-sdr1.send(txtd);
-sdr0.recv(nread, nskip, ntimes);
+txtd = zeros(nFFT, sdrTx.nch);
+sdrTx.send(txtd);
+sdrRx.recv(nread, nskip, ntimes, 1);
 
 % Clear workspace variables
 clear aoa aoas fd iaoa naoa p pArray refTxIndex td tdbf txtdMod;

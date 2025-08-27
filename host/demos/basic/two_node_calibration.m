@@ -1,53 +1,43 @@
 %% TWO-NODE CALIBRATIONS
 
-% In this example, sdr0 is the node under calibration.
-% The "helper" is sdr1.
-
 % To perform calibration, first configure the hardware to operate
 % at 58 GHz. The self-cal requires this frequency.
 
 addpath('../../');
 addpath('../../helper');
-isDebug = false;		% print debug messages
+isDebug = true;		% print debug messages
 
 ip = "10.1.1.43";	% IP Address
-sdr0 = piradio.sdr.FullyDigital('ip', ip, 'isDebug', isDebug, ...
+sdrRx = piradio.sdr.FullyDigital('ip', ip, 'isDebug', isDebug, ...
     'figNum', 100, 'name', 'lamarr-rev3.1-0001');
 
 ip = "10.1.1.44";	% IP Address
-sdr1 = piradio.sdr.FullyDigital('ip', ip, 'isDebug', isDebug, ...
+sdrTx = piradio.sdr.FullyDigital('ip', ip, 'isDebug', isDebug, ...
     'figNum', 101, 'name', 'lamarr-rev3.1-0002');
 
-sdr0.fpga.configure('../../config/rfsoc.cfg');
-sdr1.fpga.configure('../../config/rfsoc.cfg');
+sdrRx.fpga.configure('../../config/rfsoc.cfg');
+sdrTx.fpga.configure('../../config/rfsoc.cfg');
 
-sdr0.lo.configure('../../config/lmx_pdn.txt');
-sdr1.lo.configure('../../config/lmx_pdn.txt');
-sdr0.lo.configure('../../config/lmx_hedy_lamarr_58ghz.txt');
-sdr1.lo.configure('../../config/lmx_hedy_lamarr_58ghz.txt');
+sdrRx.lo.configure('../../config/lmx_pdn.txt');
+sdrTx.lo.configure('../../config/lmx_pdn.txt');
+sdrRx.lo.configure('../../config/lmx_hedy_lamarr_58ghz.txt');
+sdrTx.lo.configure('../../config/lmx_hedy_lamarr_58ghz.txt');
 
 % Power down all LTC5594 and HMC630x chips
-sdr0.ltc.configure(10, '../../config/ltc5594_pdn.txt');
-sdr1.ltc.configure(10, '../../config/ltc5594_pdn.txt');
-sdr0.rffeTx.configure(10, '../../config/hmc6300_pdn.txt');
-sdr1.rffeTx.configure(10, '../../config/hmc6300_pdn.txt');
-sdr0.rffeRx.configure(10, '../../config/hmc6301_pdn.txt');
-sdr1.rffeRx.configure(10, '../../config/hmc6301_pdn.txt');
+sdrRx.ltc.configure(10, '../../config/ltc5594_pdn.txt');
+sdrTx.ltc.configure(10, '../../config/ltc5594_pdn.txt');
+sdrRx.rffeTx.configure(10, '../../config/hmc6300_pdn.txt');
+sdrTx.rffeTx.configure(10, '../../config/hmc6300_pdn.txt');
+sdrRx.rffeRx.configure(10, '../../config/hmc6301_pdn.txt');
+sdrTx.rffeRx.configure(10, '../../config/hmc6301_pdn.txt');
 
-sdr0.set_switches('off');
-sdr1.set_switches('off');
+sdrRx.set_switches('off');
+sdrTx.set_switches('off');
 
-% Bring up all TX and RX channels on sdr0
-sdr0.ltc.configure(10, '../../config/ltc5594_pup.txt');
-sdr0.rffeTx.configure(10, '../../config/hmc6300_registers.txt');
-sdr0.rffeRx.configure(10, '../../config/hmc6301_registers.txt');
-
-% Bring up the reference TX and RX channel on sdr1
-refTxIndex = 1;
-refRxIndex = 1;
-sdr1.ltc.configure(refTxIndex, '../../config/ltc5594_pup.txt');
-sdr1.rffeTx.configure(refTxIndex, '../../config/hmc6300_registers.txt');
-sdr1.rffeRx.configure(refRxIndex, '../../config/hmc6301_registers.txt');
+% Bring up all required TX and RX channels on the RX and TX
+sdrRx.rffeRx.configure(10, '../../config/hmc6301_registers.txt');
+sdrTx.rffeTx.configure(10, '../../config/hmc6300_registers.txt');
+sdrTx.ltc.configure(10, '../../config/ltc5594_pup.txt');
 
 clear ip isDebug;
 
@@ -81,20 +71,20 @@ constellation = [1+1j 1-1j -1+1j -1-1j];
 nto = 31;
 figure(3); clf;
 
-pdpStore = zeros(sdr0.nch, 3, niter, ntimes, nFFT);
+pdpStore = zeros(sdrRx.nch, 3, niter, ntimes, nFFT);
 
 for expType = 1:3
     expType
     
-    maxPos = zeros(sdr0.nch, niter, ntimes);
-    maxVal = zeros(sdr0.nch, niter, ntimes);
-    intPos = zeros(sdr0.nch, niter, ntimes);
-    pk     = zeros(sdr0.nch, niter, ntimes);
+    maxPos = zeros(sdrRx.nch, niter, ntimes);
+    maxVal = zeros(sdrRx.nch, niter, ntimes);
+    intPos = zeros(sdrRx.nch, niter, ntimes);
+    pk     = zeros(sdrRx.nch, niter, ntimes);
         
     for iter = 1:niter
         fprintf('\n');
         txfd = zeros(nFFT, 1);
-        txtd = zeros(nFFT, sdr0.nch);
+        txtd = zeros(nFFT, sdrRx.nch);
         
         for scIndex = scMin:scMax
             if scIndex ~= 0
@@ -109,13 +99,13 @@ for expType = 1:3
        
         % Scale and send the signal
         txtd = txtd/m*15000;
-        sdr1.send(txtd); % The "helper" sdr1 does the transmitting
+        sdrTx.send(txtd); 
         
         % Receive the signal
-        rxtd = sdr0.recv(nread,nskip,ntimes);
+        rxtd = sdrRx.recv(nread,nskip,ntimes, 1);
         size(rxtd);
         
-        for rxIndex=1:sdr0.nch
+        for rxIndex=1:sdrRx.nch
             fprintf('\n');
             tos = linspace(-0.5, 0.5, nto);
             for ito = 1:nto
@@ -125,10 +115,10 @@ for expType = 1:3
                     if (expType == 1)
                         rxtdShifted = fracDelay(rxtd(:,itimes,rxIndex), to, nFFT);
                     elseif (expType == 2)
-                        rxtdShifted = fracDelay(rxtd(:,itimes,rxIndex), to + sdr0.calRxDelay(rxIndex), nFFT);
+                        rxtdShifted = fracDelay(rxtd(:,itimes,rxIndex), to + sdrRx.calRxDelay(rxIndex), nFFT);
                     elseif (expType == 3)
-                        rxtdShifted = fracDelay(rxtd(:,itimes,rxIndex), to + sdr0.calRxDelay(rxIndex), nFFT);
-                        rxtdShifted = rxtdShifted * exp(1i*sdr0.calRxPhase(rxIndex));
+                        rxtdShifted = fracDelay(rxtd(:,itimes,rxIndex), to + sdrRx.calRxDelay(rxIndex), nFFT);
+                        rxtdShifted = rxtdShifted * exp(1i*sdrRx.calRxPhase(rxIndex));
                     end
                     rxfd = fft(rxtdShifted);
                     corrfd = rxfd .* conj(txfd);
@@ -155,7 +145,7 @@ for expType = 1:3
     % Calculate the fractional and integer timing offsets
     cols = 'mrgbcykm'; % Colors for the plots
     figure(3);
-    for rxIndex=1:sdr0.nch
+    for rxIndex=1:sdrRx.nch
         
         % Fractional
         l = maxPos(rxIndex, :, :) - maxPos(1,:,:);
@@ -172,7 +162,7 @@ for expType = 1:3
             c = sum(exp(1j*2*pi*l));
             c = angle(c);
             c = c /(2*pi);
-            sdr0.calRxDelay(rxIndex) = (1)*c;
+            sdrRx.calRxDelay(rxIndex) = (1)*c;
         elseif (expType == 2)
             figure(3);
             subplot(6,1,2);
@@ -195,7 +185,7 @@ for expType = 1:3
             hold on;
             ylim([-10 10]); grid on;
             medianIndex = length(l) / 2;
-            sdr0.calRxDelay(rxIndex) = sdr0.calRxDelay(rxIndex) + l(medianIndex);
+            sdrRx.calRxDelay(rxIndex) = sdrRx.calRxDelay(rxIndex) + l(medianIndex);
         elseif (expType == 3)
             figure(3);
             subplot(6,8,32+rxIndex);
@@ -218,7 +208,7 @@ for expType = 1:3
             ylim([-pi pi]);
             title('Pre-Cal: LO Phase Offsets');
             l = angle(sum(exp(1j*ph)));
-            sdr0.calRxPhase(rxIndex) = (-1)*l;
+            sdrRx.calRxPhase(rxIndex) = (-1)*l;
         elseif (expType == 3)
             subplot(6,1,6);
             ph = wrapToPi(angle(lRx) - angle(lRef));
@@ -230,11 +220,11 @@ for expType = 1:3
     end % rxIndex
 end % expType
 
-% Stop the "helper" sdr1 transmission and do a dummy read at sdr0
-txtd = zeros(nFFT, sdr1.nch);
-sdr1.send(txtd);
+% Stop the transmission and do a dummy read at the receiver
+txtd = zeros(nFFT, sdrTx.nch);
+sdrTx.send(txtd);
 pause(1);
-rxtd = sdr0.recv(nread, nskip, ntimes);
+rxtd = sdrRx.recv(nread, nskip, ntimes, 1);
 
 % Clear workspace variables
 clear constellation expType iter maxPos maxVal nFFT niter rxtd scIndex;
@@ -254,13 +244,14 @@ ntimes = 60;    % Number of batches to receive
 scMin = -400;
 scMax = 400;
 constellation = [1+1j 1-1j -1+1j -1-1j];
+refRxIndex = 1;
 
-sf = ones(sdr0.nch, 1);
-acc = zeros(sdr0.nch, 1);
+sf = ones(sdrTx.nch, 1);
+acc = zeros(sdrTx.nch, 1);
 for expType = 1:2
-    for txIndex = 1:sdr0.nch
-        txfd = zeros(nFFT, sdr0.nch);
-        txtd = zeros(nFFT, sdr0.nch);
+    for txIndex = 1:sdrTx.nch
+        txfd = zeros(nFFT, sdrTx.nch);
+        txtd = zeros(nFFT, sdrTx.nch);
         for scIndex = scMin:scMax
             if scIndex ~= 0                  
                 txfd(nFFT/2 + 1 + scIndex, txIndex) = constellation(randi(4));
@@ -270,9 +261,9 @@ for expType = 1:2
         txtd(:,txIndex) = ifft(txfd(:,txIndex));
     
         txtd = txtd * 10000 * sf(txIndex);
-        sdr0.send(txtd);
+        sdrTx.send(txtd);
     
-        rxtdOriginal = sdr1.recv(nread, nskip, ntimes);
+        rxtdOriginal = sdrRx.recv(nread, nskip, ntimes, 1);
 
         for itimes = 1:ntimes
             rxtd = rxtdOriginal(:, itimes, refRxIndex);
@@ -283,7 +274,7 @@ for expType = 1:2
             
             if itimes == 1
                 figure(1);
-                subplot(2, 8, txIndex + (expType-1)*sdr0.nch);
+                subplot(2, 8, txIndex + (expType-1)*sdrRx.nch);
                 plot(mag2db(abs(corr_td))); grid on;
                 ylim([80 120]);
                 xlim([1 1024]);
@@ -307,19 +298,18 @@ for expType = 1:2
     end % txIndex
 end % expType loop
 
-% Stop the sdr0 transmissions and do a dummy read at sdr1
-txtd = zeros(nFFT, sdr0.nch);
-sdr0.send(txtd);
+% Stop the transmissions and do a dummy read
+txtd = zeros(nFFT, sdrRx.nch);
+sdrTx.send(txtd);
 pause(1);
-rxtd = sdr1.recv(nread, nskip, ntimes);
+rxtd = sdrRx.recv(nread, nskip, ntimes, 1);
 
 clear acc constellation corr_fd corr_td expType itimes nFFT nread nskip;
 clear ntimes pdpStore rxfd rxtd rxtdOriginal scIndex;
 clear scMin scMax txChId txfd txIndex txtd val;
 
 %% Calibrate of the TX array
-% This script calibrates the TX-side timing and phase offsets. The TX under
-% calibration is sdr0, and the reference RX is sdr1.
+% This script calibrates the TX-side timing and phase offsets.
 
 % Configure the RX number of samples, etc
 nFFT = 1024;
@@ -347,21 +337,21 @@ constellation = [1+1j 1-1j -1+1j -1-1j];
 nto = 31;
 figure(3); clf;
 
-pdpStore = zeros(sdr0.nch, 3, niter, ntimes, nFFT);
+pdpStore = zeros(sdrTx.nch, 3, niter, ntimes, nFFT);
 
 for expType=1:3
-    maxPos = zeros(sdr0.nch, niter, ntimes);
-    maxVal = zeros(sdr0.nch, niter, ntimes);
-    intPos = zeros(sdr0.nch, niter, ntimes);
-    pk     = zeros(sdr0.nch, niter, ntimes);
+    maxPos = zeros(sdrTx.nch, niter, ntimes);
+    maxVal = zeros(sdrTx.nch, niter, ntimes);
+    intPos = zeros(sdrTx.nch, niter, ntimes);
+    pk     = zeros(sdrTx.nch, niter, ntimes);
     
     for iter=1:niter
         fprintf('\n');
-        txfd = zeros(nFFT, sdr0.nch);
-        txtd = zeros(nFFT, sdr0.nch);
+        txfd = zeros(nFFT, sdrTx.nch);
+        txtd = zeros(nFFT, sdrTx.nch);
         
         m = 0;
-        for txIndex=1:sdr0.nch
+        for txIndex=1:sdrTx.nch
             for scIndex = scMin:scMax
                 if scIndex ~= 0                  
                     txfd(nFFT/2 + 1 + scIndex, txIndex) = constellation(randi(4));
@@ -373,21 +363,21 @@ for expType=1:3
             m = max(max(abs(txtd(:,txIndex))), m);
                         
             if (expType == 2)
-                txtd(:,txIndex) = fracDelay(txtd(:,txIndex), sdr0.calTxDelay(txIndex), nFFT);
+                txtd(:,txIndex) = fracDelay(txtd(:,txIndex), sdrTx.calTxDelay(txIndex), nFFT);
             elseif (expType == 3)
-                txtd(:,txIndex) = exp(1j*sdr0.calTxPhase(txIndex)) * fracDelay(txtd(:,txIndex), sdr0.calTxDelay(txIndex), nFFT);
+                txtd(:,txIndex) = exp(1j*sdrTx.calTxPhase(txIndex)) * fracDelay(txtd(:,txIndex), sdrTx.calTxDelay(txIndex), nFFT);
             end
         end % txIndex
         
-        % Scale and send the signal from sdr0
+        % Scale and send the signal
         txtd = txtd/m*4000;
-        sdr0.send(txtd);
+        sdrTx.send(txtd);
         
-        % Receive the signal from the "helper" sdr1
-        rxtd = sdr1.recv(nread,nskip,ntimes);
+        % Receive the signal
+        rxtd = sdrRx.recv(nread,nskip,ntimes,1);
         size(rxtd);
         
-        for txIndex=1:sdr0.nch
+        for txIndex=1:sdrTx.nch
             fprintf('\n');
             tos = linspace(-0.5, 0.5, nto);
             for ito = 1:nto
@@ -398,8 +388,8 @@ for expType=1:3
                     rxtdShifted = fracDelay(rxtd(:,itimes,refRxIndex), to, nFFT);
                     
                     rxfd = fft(rxtdShifted);
-                    corrfd = zeros(nFFT, sdr0.nch);
-                    corrtd = zeros(nFFT, sdr0.nch);
+                    corrfd = zeros(nFFT, sdrTx.nch);
+                    corrtd = zeros(nFFT, sdrTx.nch);
                     
                     corrfd(:,txIndex) = conj(txfd(:,txIndex)) .* (rxfd);
                     corrtd(:,txIndex) = ifft(corrfd(:,txIndex));
@@ -427,7 +417,7 @@ for expType=1:3
     % Calculate the fractional and integer timing offsets
     cols = 'mrgbcykr'; % Colors for the plots
     figure(3);
-    for txIndex=1:sdr0.nch
+    for txIndex=1:sdrTx.nch
         
         % Fractional
         l = maxPos(txIndex, :, :) - maxPos(1, :, :);
@@ -444,7 +434,7 @@ for expType=1:3
             c = sum(exp(1j*2*pi*l));
             c = angle(c);
             c = c /(2*pi);
-            sdr0.calTxDelay(txIndex) = c;
+            sdrTx.calTxDelay(txIndex) = c;
         elseif (expType == 2)
             figure(3);
             subplot(6,1,2);
@@ -466,7 +456,7 @@ for expType=1:3
             title('Pre-Cal: Integer Timing Offsets');
             hold on;
             medianIndex = length(l)/2;
-            sdr0.calTxDelay(txIndex) = sdr0.calTxDelay(txIndex) + l(medianIndex);
+            sdrTx.calTxDelay(txIndex) = sdrTx.calTxDelay(txIndex) + l(medianIndex);
         elseif expType == 3
             figure(3);
             subplot(6,8,32+txIndex);
@@ -488,7 +478,7 @@ for expType=1:3
             ylim([-pi pi]);
             title('Pre-Cal: LO Phase Offsets');
             l = angle(sum(exp(1j*ph)));
-            sdr0.calTxPhase(txIndex) = (-1)*l;
+            sdrTx.calTxPhase(txIndex) = (-1)*l;
         elseif (expType == 3)
 
             
@@ -502,11 +492,11 @@ for expType=1:3
     end % txIndex
 end % expType
 
-% Stop the sdr0 transmissions and do a dummy read at sdr1
-txtd = zeros(nFFT, sdr0.nch);
-sdr0.send(txtd);
+% Stop the transmissions and do a dummy readS
+txtd = zeros(nFFT, sdrTx.nch);
+sdrTx.send(txtd);
 pause(1);
-rxtd = sdr1.recv(nread, nskip, ntimes);
+rxtd = sdrRx.recv(nread, nskip, ntimes, 1);
 
 % Clear workspace variables
 clear constellation expType iter maxVal nFFT niter rxtd scIndex;
@@ -523,9 +513,9 @@ nFFT = 1024;
 nread = nFFT;
 nskip = nFFT * 3;
 ntimes = 100;
-txtd = zeros(nFFT, sdr0.nch);
-sdr0.send(txtd);
-sdr0.recv(nread,nskip,ntimes);
+txtd = zeros(nFFT, sdrRx.nch);
+sdrRx.send(txtd);
+sdrRx.recv(nread,nskip,ntimes);
 
 clear nFFT nskip ntimes nread txtd;
 
